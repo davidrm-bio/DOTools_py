@@ -15,6 +15,7 @@ from rich.console import Console
 from prelude_py import ad, pd
 from dotools_py._custom_class import PathLike
 from  dotools_py._utils import convert_path
+from dotools_py.logger import logger
 
 HERE = Path(__file__).parent
 
@@ -436,7 +437,24 @@ def set_path(*, path: PathLike) -> PathLike:
     return path
 
 
-
+def find_uv():
+    import shutil
+    # 1. Check PATH
+    uv = shutil.which("uv")
+    if uv:
+        return Path(uv).resolve()
+    # 2. Check the current Python environment
+    candidates = [Path(sys.prefix) / "bin" / "uv", Path(sys.prefix).parent / "bin" / "uv"]
+    # 3. Check Conda environment
+    conda_prefix = os.environ.get("CONDA_PREFIX")
+    if conda_prefix:
+        candidates.extend([Path(conda_prefix) / "bin" / "uv"])
+    # 4. Check common user installation paths
+    candidates.extend([Path.home() / ".local/bin/uv", Path.home() / ".cargo/bin/uv"])
+    for path in candidates:
+        if path.is_file():
+            return path.resolve()
+    return None
 
 
 def dict_to_toml(dictionary: dict[str, str]):
@@ -577,12 +595,18 @@ def to_toml(
     )
 
     # -- Let uv resolve and lock the env
-    subprocess.run(
-        [
-            "uv", "lock", "--directory", str(path)
-        ], check=True,
+    uv_path = find_uv()
+    try:
+        subprocess.run(
+            [
+                str(uv_path), "lock", "--directory", str(path)
+            ], check=True,
 
-    )
+        )
+    except Exception as e:
+        logger.info("Error while resolving env, the uv.lock file might be missing")
+        logger.info(e)
+
     return None
 
 
