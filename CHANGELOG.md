@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning][].
 [semantic versioning]: https://semver.org/spec/v2.0.0.html
 
 
-## Version 0.0.5
+## Version 0.1 {small}`2026-12-03`
 
 ### Changes
 - For the majority of the functions the arguments are now keyword-only except `adata`.

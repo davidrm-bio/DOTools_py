@@ -23,8 +23,8 @@ analyze, and interpret single-cell data.
 
 ## Getting started
 
-Please refer to the [documentation](https://dotools-py.readthedocs.io/en/0.0.4/index.html),
-in particular, the [API documentation](https://dotools-py.readthedocs.io/en/0.0.4/api/index.html).
+Please refer to the [documentation](https://dotools-py.readthedocs.io/en/stable/index.html),
+in particular, the [API documentation](https://dotools-py.readthedocs.io/en/stable/api/index.html).
 
 ## Installation
 
