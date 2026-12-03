@@ -798,7 +798,6 @@ class Importer:
         sc.pp.pca(hvg, random_state=self.random_state)  # PCA on Scaled HVGs
         self.adata.obsm["X_pca"] = hvg.obsm["X_pca"].copy()  # Save in original object
         self.adata.uns["pca"] = hvg.uns["pca"]
-        self.adata.varm["PCs"] = hvg.varm["PCs"]
         return None
 
     @property
