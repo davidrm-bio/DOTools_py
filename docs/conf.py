@@ -26,6 +26,7 @@ matplotlib.use("agg")
 
 # NOTE: If you installed your project in editable mode, this might be stale.
 #       If this is the case, reinstall it to refresh the metadata
+
 info = metadata("DOTools_py")
 project_name = info["Name"]
 author = info["Author"]
@@ -34,7 +35,7 @@ version = info["Version"]
 urls = dict(pu.split(", ") for pu in info.get_all("Project-URL"))
 repository_url = urls["Source"]
 
-github_repo = "pertpy"
+# github_repo = "pertpy"
 
 # The full version, including alpha/beta/rc tags
 release = info["Version"]
@@ -42,6 +43,7 @@ release = info["Version"]
 bibtex_bibfiles = ["references.bib"]
 templates_path = ["_templates"]
 nitpicky = True  # Warn about broken links
+
 needs_sphinx = "4.0"
 
 html_context = {
