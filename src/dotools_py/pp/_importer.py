@@ -540,6 +540,8 @@ class Importer:
                 raise InputError(
                     f"{path} is not recognise as a Visium folder"
                 ) from e
+        elif self.technology == "xenium":
+            raise NotImplementedError(f"{self.technology} cannot be processed when a list of paths are provided")
         else:
             raise NotImplementedError(f"{self.technology} is not a valid technology")
 
@@ -630,6 +632,14 @@ class Importer:
         sc.pp.calculate_qc_metrics(
             adata, qc_vars=self.pattern_names, percent_top=None, log1p=True, inplace=True,
         )
+
+        if self.technology == "xenium":
+            if "control_probe_counts" in adata.obs.columns:
+                cprobes = adata.obs["control_probe_counts"].sum() / adata.obs["total_counts"].sum() * 100
+                logger.info(f"Negative DNA probe count %: {cprobes:.3f}")
+            if "control_codeword_counts" in adata.obs.columns:
+                cwords = adata.obs["control_codeword_counts"].sum() / adata.obs["total_counts"] * 100
+                logger.info(f"Negative decoding count %: {cwords:.3f}")
         return None
 
     def filter_cells_genes(self, adata: ad.AnnData) -> ad.AnnData:
@@ -763,7 +773,7 @@ class Importer:
         if self.norm_method == "LogNormalisation":
             _normalise(self.adata, n_reads=self.n_reads, log_data=self.log_data)
         elif self.norm_method == "PearsonResiduals":
-            raise NotImplementedError("Not implemented")
+            raise NotImplementedError("Run PearsonResiduals manually using dotools_py.pp.pearson_residuals_normalize()")
         else:
             raise ValueError("Not a valid method, use 'LogNormalisation' or 'PearsonResiduals'")
         return None
@@ -776,13 +786,19 @@ class Importer:
         import scanpy as sc
 
         logger.info("Finding Highly Variable Genes shared across samples")
-        sc.pp.highly_variable_genes(self.adata, batch_key=self.batch_key)
+        if self.technology == "xenium" and self.adata.n_vars < 1000:
+            logger.info("For Xenium and with less than 1,000 genes, we use all genes for PCA")
+            self.adata.var["highly_variable"] = True
+        else:
+            sc.pp.highly_variable_genes(self.adata, batch_key=self.batch_key)
 
         logger.info("Run PCA")
         hvg = self.adata[:, self.adata.var.highly_variable].copy()
         sc.pp.scale(hvg, zero_center=True)  # Scale only on HVGs to replicate Seurat Approach
         sc.pp.pca(hvg, random_state=self.random_state)  # PCA on Scaled HVGs
         self.adata.obsm["X_pca"] = hvg.obsm["X_pca"].copy()  # Save in original object
+        self.adata.uns["pca"] = hvg.uns["pca"]
+        self.adata.varm["PCs"] = hvg.varm["PCs"]
         return None
 
     @property
@@ -859,6 +875,76 @@ class Importer:
         self.adata = adata
         return None
 
+    def xenium_quality_control(self) -> None:
+        """Quality Control pipeline for Xenium.
+
+        :return: Returns None.
+        """
+        database = {}
+        # today = date.today().strftime("%y%m%d")
+
+        # Technology specific steps
+        if self.cut_mt is not None:
+            logger.info("For Xenium, filtering based on Mitochondrial content is not feasible, ignoring this step")
+            self.cut_mt = None
+        if not self.remove_doublets:
+            logger.info("For Xenium, removing doublets is not feasible, ignoring this step")
+            logger.info("Run dotools_py.pp.find_doublets(..., method='Ovrlpy') to find vertical doublets")
+            self.remove_doublets = False
+
+        if self.adata_raw is not None:  # Case 1 - Input is AnnData
+            for batch_name in self.adata_raw.obs[self.batch_key].unique():
+                adata_batch = self.adata_raw[self.adata_raw.obs[self.batch_key] == batch_name].copy()
+                self.compute_metrics(adata_batch)
+                adata_batch = self.filter_cells_genes(adata_batch)
+                database[batch_name] = adata_batch
+
+        else:  # Case 2 - Input is paths
+            raise NotImplementedError("Provide an AnnData Object instead of a list of paths")
+            # for idx, path in enumerate(self.paths):
+            #     self.qc_path = convert_path("/".join(path.split("/")[:-1]))
+            #     logger.info(f"QualityControl Plots will be saved in\n{self.qc_path}")
+            #
+            #     batch_name = self.batch_names[idx]
+            #     adata_batch = self._read_data(path, batch_name=batch_name)
+            #     self.compute_metrics(adata_batch)
+            #
+            #     # Metrics
+            #     metrics_filename = f"{today}_Metrics_{batch_name}.xlsx"
+            #     self.history = []
+            #     self.history.append(["Input_Shape", adata_batch.shape[0], adata_batch.shape[1], ""])
+            #     adata_batch = self.filter_cells_genes(adata_batch)
+            #
+            #     _qc_vln(
+            #         adata_batch, title=f"PostQC for {batch_name}", path=self.qc_path,
+            #         filename=f"Vln_PostQC_{batch_name}.svg",
+            #         stats=["total_counts", "n_genes_by_counts"],
+            #     )
+            #
+            #     database[batch_name] = adata_batch
+            #     if self.report:
+            #         df_history = pd.DataFrame(self.history, columns=np.array(["QC_Step", "nCells", "nFeatures", "Comments"]))
+            #         self.generate_report(df=df_history, filename=metrics_filename, batch_name=batch_name)
+
+        logger.info("Concatenating samples")
+        adata = ad.concat(
+            database.values(), label=self.batch_key, keys=database.keys(), join="outer", index_unique="-", fill_value=0
+        )
+
+        try:
+            import squidpy as sq
+            major, minor, _ = sq.__version__.split(".")
+            if int(minor) >= 9:
+                sq.gr.spatial_neighbors_delaunay(adata, library_key=self.batch_key)
+            else:
+                sq.gr.spatial_neighbors(adata, coord_type="generic", delaunay=True, library_key=self.batch_key) # Deprecated from 1.7 and removed in 1.9
+            logger.info("Spatial Neighborhood Graph computed using Delaunay triangulation")
+        except ImportError:
+            logger.info("Could not compute Spatial Neighborhood Graph, `squidpy` not found")
+
+        self.adata = adata
+        return None
+
 
 def importer_py(
     *,
@@ -916,6 +1002,9 @@ def importer_py(
 
     .. note::
         Depending on the type of technology some steps will be omitted or adapted.
+
+    .. warning::
+        For xenium data use :func:`dotools_py.pp.quality_control` providing an AnnData object. (currently experimental)
 
     :param paths: list with the path to the H5 files.
     :param ids: list with the batch name for each sample.
@@ -1013,6 +1102,9 @@ def importer_py(
         processor.scrna_quality_control()
     elif technology == "visium":
         processor.visium_quality_control()
+    elif technology == "xenium":
+        raise NotImplementedError("Use dotools.pp.quality_control() providing an AnnData Object instead")
+        processor.xenium_quality_control()
     else:
         raise NotImplementedError(f"{technology} is currently not implemented")
 
@@ -1064,6 +1156,7 @@ def quality_control(
     .. note::
         This function reproduces the quality control steps of :func:`dotools_py.pp.importer_py` but allows
         to provide an AnnData object as input.  This function assumes that `adata.X` contains raw counts.
+        If Xenium data is provided, a spatial neighborhood graph will be computed using Delaunay triangulation.
 
     .. warning::
         Depending on the `technology` some steps will be omitted or adapted.
@@ -1154,6 +1247,8 @@ def quality_control(
         processor.scrna_quality_control()
     elif technology == "visium":
         processor.visium_quality_control()
+    elif technology == "xenium":
+        processor.xenium_quality_control()
     else:
         raise NotImplementedError(f"{technology} is currently not implemented")
 
