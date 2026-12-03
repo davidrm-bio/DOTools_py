@@ -290,7 +290,7 @@ class StatsPlotter:
                 overlap = False
 
                 for other_x1, other_x2, other_y in placed:
-                    x_overlap =x1 <= other_x2 and x2 >= other_x1
+                    x_overlap = x1 <= other_x2 and x2 >= other_x1
                     y_overlap = abs(candidate - other_y) < level_offset * 0.9
                     if x_overlap and y_overlap:
                         overlap = True
@@ -435,7 +435,7 @@ class StatsPlotter:
 
         bottom_y = self.axis.get_ylim()[0]
         top_y = max(self.heights_offset)
-        buffer = np.abs(top_y - bottom_y) * 0.1
+        buffer = np.abs(top_y - bottom_y) * 0.15
         self.axis.set_ylim(bottom_y, top_y + buffer)
         return
 
