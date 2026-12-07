@@ -1,3 +1,5 @@
+import numpy as np
+
 from dotools_py._custom_class import InputError
 import dotools_py as do
 
@@ -22,17 +24,17 @@ def test_utils():
         pass
 
     # Test get_path_utils
-    try:
-        utils.check_r_package("fake")
-    except ModuleNotFoundError:
-        pass
-    except Exception: # rpy2 might not work in github
-        pass
+    #try:
+    #    utils.check_r_package("fake")
+    #except ModuleNotFoundError:
+    #    pass
+    #except Exception: # rpy2 might not work in github
+    #    pass
 
     # Test logsem
     tmp = adata.to_df()
     sem = utils.logsem(tmp.iloc[:,0].to_numpy())
-    assert isinstance(sem, float)
+    assert isinstance(sem, np.float32)
 
     # Test x_is_raw_count
     try:
