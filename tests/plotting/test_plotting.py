@@ -278,5 +278,26 @@ def test_ridgeplot():
     assert "significance_ax" in axs
 
 
+def test_drawnetwork():
+    df = do.dt.example_ora()
+    df_new, axis = do.pl.ora_network(
+        df.head(500), term_key="Term", pval_key="P-value", score_key="Combined Score", genes_key="Genes", get_table=True,
+        show=False, similarity="jaccard"
+    )
+    plt.close()
+    assert isinstance(df_new, pd.DataFrame)
+    assert "clusters" in df_new.columns
+    assert  isinstance(axis, dict)
+    assert isinstance(axis["main_ax"], plt.Axes)
 
+    df_new, axis = do.pl.ora_network(
+        df.head(100), term_key="Term", pval_key="P-value", score_key="Combined Score", genes_key="Genes", get_table=True,
+        show=False, similarity="kappa"
+    )
+    plt.close()
+    df_new, axis = do.pl.ora_network(
+        df.head(100), term_key="Term", pval_key="P-value", score_key="Combined Score", genes_key="Genes", get_table=True,
+        show=False, similarity="overlap"
+    )
+    plt.close()
 

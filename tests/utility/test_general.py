@@ -3,6 +3,7 @@ import os
 
 def test_gc():
     do.utility.free_memory()
+    do.utility.free_memory(cuda=True)
     return None
 
 
@@ -53,7 +54,7 @@ def test_add_gene_metadata():
     assert cols.issubset(adata.var.columns)
 
     try:
-        do.utility.add_gene_metadata(data=["testing"])
+        do.utility.add_gene_metadata(data=["testing"], gene_key="testing")
     except Exception:
         pass
 
@@ -74,8 +75,12 @@ def test_report():
     files = os.listdir("./")
     assert "history.log" in files
     do.settings.toogle_kernel_logger(False)
-    # do.utility.create_report("./history.log")
-    os.remove("./history.log")
+    try:
+        do.utility.create_report("./history.log")
+    except Exception:
+        pass
+    finally:
+        os.remove("./history.log")
     return
 
 
